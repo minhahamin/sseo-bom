@@ -58,7 +58,6 @@ function App() {
         </div>
       </header>
       <main>
-        {import.meta.env.PROD && <p className="notice"><Icon name="alert" />포트폴리오 데모 사이트입니다. 데모 계정은 누구나 볼 수 있으니 실제 이름·연락처·주소를 입력하지 마세요.</p>}
         <Routes>
           <Route path="/" element={<Browse me={me} refresh={refresh} />} />
           <Route path="/guide" element={<Guide role={me?.role} />} />
