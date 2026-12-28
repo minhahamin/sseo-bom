@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2
+pydantic>=2
+anthropic>=2.25
+python-dotenv
+pytest
+httpx
+pillow

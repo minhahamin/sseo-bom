@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: sseobom
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/campaigns
+    envVars:
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: TOSS_CLIENT_KEY
+        sync: false
+      - key: TOSS_SECRET_KEY
+        sync: false
+      - key: NTS_SERVICE_KEY
+        sync: false
