@@ -2,6 +2,7 @@ export type Role = 'blogger' | 'advertiser' | 'admin'
 export type Me = {
   id: number; name: string; role: Role; points: number; verified: boolean; demo_mode: boolean
   business_name: string; business_number: string | null
+  username: string; blog_url: string; owner_name: string
   penalty: { score: number; limit: number; banned_until: string | null; noshows: number; noshow_limit: number; permanent: boolean }
 }
 export type Kind = 'visit' | 'delivery' | 'class' | 'online'
@@ -32,6 +33,16 @@ export const token = {
 }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
+  return (await request<T>(path, body)).data
+}
+
+/** 페이징 목록. 전체 건수는 응답 헤더에 담겨 온다. */
+export async function apiPage<T>(path: string, page: number) {
+  const { data, res } = await request<T[]>(`${path}?page=${page}`)
+  return { items: data, total: Number(res.headers.get('X-Total-Count') ?? data.length) }
+}
+
+async function request<T>(path: string, body?: unknown) {
   const t = token.get()
   const res = await fetch(`/api${path}`, {
     method: body === undefined ? 'GET' : 'POST',
@@ -44,5 +55,5 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     location.assign('/login')
   }
   if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : '입력한 내용을 다시 확인해 주세요.')
-  return data as T
+  return { data: data as T, res }
 }

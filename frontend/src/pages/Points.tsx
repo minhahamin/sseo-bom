@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { payWithToss } from '../toss'
 import { api, type Me } from '../api'
-import { Badge, Empty, Icon, day, useAction, useData, won } from '../ui'
+import { Badge, Empty, Icon, day, useAction, useData, usePaged, won } from '../ui'
 
 type Entry = { id: number; amount: number; memo: string; created_at: string }
 export type PenaltyRow = { id: number; reason: string; points: number; cancelled: boolean; created_at: string; user: string; role: string }
 
 export default function Points({ me, refresh }: { me: Me; refresh: () => void }) {
-  const [ledger, reload] = useData<Entry[]>('/points')
-  const [penalties] = useData<PenaltyRow[]>('/penalties')
+  const { items: ledger, reload, pager, first } = usePaged<Entry>('/points')
+  const { items: penalties, pager: penaltyPager } = usePaged<PenaltyRow>('/penalties')
   const [amount, setAmount] = useState(50000)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const { busy, run } = useAction()
@@ -17,7 +17,7 @@ export default function Points({ me, refresh }: { me: Me; refresh: () => void })
     if (config?.client_key) return run(() => payWithToss(amount))
     // 실패 뒤 다시 눌러도 같은 요청 번호를 보내 두 번 충전되지 않게 한다.
     if (await run(() => api('/points/charge', { amount, request_id: requestId }), '충전했습니다.')) {
-      setRequestId(crypto.randomUUID()); reload(); refresh()
+      setRequestId(crypto.randomUUID()); first(); reload(); refresh()
     }
   }
   const { score, limit, banned_until, noshows, noshow_limit, permanent } = me.penalty
@@ -52,6 +52,7 @@ export default function Points({ me, refresh }: { me: Me; refresh: () => void })
             <div key={p.id} className="row"><span>{p.reason} <span className="sub">{day(p.created_at)}</span></span>
               {p.cancelled ? <Badge status="cancelled" /> : <span className="badge red">{p.points}점</span>}</div>
           ))}
+          {penaltyPager}
         </section>
       </div>
       <section className="card">
@@ -63,6 +64,7 @@ export default function Points({ me, refresh }: { me: Me; refresh: () => void })
             ))}
           </tbody></table></div>
         )}
+        {pager}
       </section>
     </>
   )

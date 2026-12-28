@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api } from './api'
+import { api, apiPage } from './api'
 
 const PATHS = {
-  close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5',
+  close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', check: 'M5 12.5l4.5 4.5L19 7.5',
   logout: 'M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 8l-4 4 4 4M6 12h9', plus: 'M12 5v14M5 12h14',
   spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5M16.5 18.5h5', arrow: 'M5 12h14M13 6l6 6-6 6',
   link: 'M14 5h5v5M19 5l-8 8M11 6H6a1 1 0 00-1 1v11a1 1 0 001 1h11a1 1 0 001-1v-5',
@@ -32,8 +32,17 @@ export function IconButton({ icon, label, ...rest }: { icon: IconName; label: st
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal() }, [])
+  // 안에서 글자를 끌다가 밖에서 놓는 경우는 닫지 않도록, 누른 곳도 바깥인지 확인한다
+  const pressedOutside = useRef(false)
+  const outside = (e: { target: EventTarget; clientX: number; clientY: number }) => {
+    const box = ref.current!.getBoundingClientRect()
+    return e.target === ref.current
+      && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+  }
   return (
-    <dialog ref={ref} onClose={onClose}>
+    <dialog ref={ref} onClose={onClose}
+      onMouseDown={(e) => { pressedOutside.current = outside(e) }}
+      onClick={(e) => { if (pressedOutside.current && outside(e)) ref.current?.close() }}>
       <header><h2>{title}</h2><IconButton icon="close" label="닫기" onClick={() => ref.current?.close()} /></header>
       {children}
     </dialog>
@@ -91,6 +100,39 @@ export function useData<T>(path: string) {
   const reload = useCallback(() => api<T>(path).then(setData, (e: Error) => toast(e.message, true)), [path, toast])
   useEffect(() => { reload() }, [reload])
   return [data, reload] as const
+}
+
+const PAGE_SIZE = 10
+
+/** 10건씩 나눠 읽는 목록과 그 아래에 둘 페이지 번호 */
+export function usePaged<T>(path: string) {
+  const toast = useToast()
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<{ items: T[]; total: number } | null>(null)
+  const reload = useCallback(() => apiPage<T>(path, page).then((res) => {
+    // 지워져서 지금 쪽이 비면 마지막 쪽으로 옮긴다
+    if (!res.items.length && page > 1) setPage(Math.max(1, Math.ceil(res.total / PAGE_SIZE)))
+    else setData(res)
+  }, (e: Error) => toast(e.message, true)), [path, page, toast])
+  useEffect(() => { reload() }, [reload])
+  const pages = Math.ceil((data?.total ?? 0) / PAGE_SIZE)
+  const pager = <Pager page={page} pages={pages} onChange={setPage} />
+  return { items: data?.items ?? null, reload, pager, first: () => setPage(1) }
+}
+
+function Pager({ page, pages, onChange }: { page: number; pages: number; onChange: (p: number) => void }) {
+  if (pages < 2) return null
+  const start = Math.max(1, Math.min(page - 2, pages - 4))
+  const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i)
+  return (
+    <nav className="pager" aria-label="페이지">
+      <IconButton icon="back" label="이전 쪽" disabled={page === 1} onClick={() => onChange(page - 1)} />
+      {numbers.map((n) => (
+        <button type="button" key={n} aria-current={n === page ? 'page' : undefined} onClick={() => onChange(n)}>{n}</button>
+      ))}
+      <IconButton icon="next" label="다음 쪽" disabled={page === pages} onClick={() => onChange(page + 1)} />
+    </nav>
+  )
 }
 
 export const won = (n: number) => `${n.toLocaleString('ko-KR')}P`

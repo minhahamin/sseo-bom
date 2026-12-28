@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, type Application, type Inspection } from '../api'
-import { Badge, Empty, Icon, Modal, day, useAction, useData, useToast, when, won } from '../ui'
+import { Badge, Empty, Icon, Modal, day, useAction, usePaged, useToast, when, won } from '../ui'
 
 export function Checks({ result }: { result?: Inspection | null }) {
   if (!result) return null
@@ -24,7 +24,7 @@ export function Checks({ result }: { result?: Inspection | null }) {
 const started = (a: Application) => !!a.slot_starts_at && new Date(a.slot_starts_at) <= new Date()
 
 export default function Blogger({ refresh }: { refresh: () => void }) {
-  const [rows, reload] = useData<Application[]>('/my/applications')
+  const { items: rows, reload, pager } = usePaged<Application>('/my/applications')
   const [target, setTarget] = useState<Application | null>(null)
   const { busy, run } = useAction()
   const toast = useToast()
@@ -72,6 +72,7 @@ export default function Blogger({ refresh }: { refresh: () => void }) {
           </article>
         ))}
       </div>
+      {pager}
       {target && (
         <Modal title="리뷰 제출" onClose={() => setTarget(null)}>
           <div className="pre">{target.campaign.guide}{'\n'}필수 키워드: {target.campaign.keywords.join(', ')}</div>

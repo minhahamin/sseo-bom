@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, KINDS, type Application, type Campaign, type Me } from '../api'
-import { Badge, Empty, Icon, IconButton, Modal, day, useAction, useData, when, won } from '../ui'
+import { Badge, Empty, Icon, IconButton, Modal, day, useAction, useData, usePaged, when, won } from '../ui'
 import { Checks } from './Blogger'
 
 export function Review({ a, onDone }: { a: Application; onDone: () => void }) {
@@ -90,7 +90,7 @@ function Applicants({ campaign, onClose }: { campaign: Campaign; onClose: () => 
 }
 
 export default function Advertiser({ me, refresh }: { me: Me; refresh: () => void }) {
-  const [list, reload] = useData<Campaign[]>('/my/campaigns')
+  const { items: list, reload, pager } = usePaged<Campaign>('/my/campaigns')
   const [open, setOpen] = useState<Campaign | null>(null)
   const { busy, run } = useAction()
   const cancel = async (c: Campaign) => {
@@ -114,6 +114,7 @@ export default function Advertiser({ me, refresh }: { me: Me; refresh: () => voi
           </article>
         ))}
       </div>
+      {pager}
       {open && <Applicants campaign={open} onClose={() => { setOpen(null); reload(); refresh() }} />}
     </>
   )

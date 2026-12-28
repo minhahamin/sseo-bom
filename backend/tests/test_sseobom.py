@@ -388,3 +388,16 @@ def test_disclosure_must_be_near_the_start():
     assert ok("[협찬] 제품을 제공받아 작성했습니다. " + "후기 " * 200)
     assert not ok("후기 " * 200 + "제품을 제공받아 작성했습니다.")
     assert not ok("체험단 후기입니다. " + "후기 " * 200)
+
+
+def test_history_is_paged_by_ten(client):
+    new = signup(client, "pager")
+    for i in range(23):
+        client.post("/api/points/charge", json={"amount": 1000 + i, "request_id": f"paging-{i:03}"}, headers=new)
+    first = client.get("/api/points", headers=new)
+    last = client.get("/api/points?page=3", headers=new)
+    assert first.headers["X-Total-Count"] == "23"
+    assert [len(first.json()), len(last.json())] == [10, 3]
+    assert first.json()[0]["amount"] == 1022 and last.json()[-1]["amount"] == 1000
+    assert client.get("/api/points?page=9", headers=new).json() == []
+    assert client.get("/api/points?page=0", headers=new).status_code == 422

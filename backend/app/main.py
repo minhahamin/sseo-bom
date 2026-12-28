@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, NaiveDatetime, field_validator, model_validator
 from sqlalchemy import func, select
@@ -42,6 +42,8 @@ async def lifespan(_: FastAPI):
     yield
     task.cancel()
 
+
+PAGE_SIZE = 10
 
 app = FastAPI(title="써봄", lifespan=lifespan)
 advertiser, blogger, admin = require("advertiser"), require("blogger"), require("admin")
@@ -188,6 +190,7 @@ def application_out(a: Application, review: bool = True, shipping: bool = False)
 def me_out(db: Session, u: User) -> dict:
     return {"id": u.id, "name": u.name, "role": u.role, "points": u.points, "verified": bool(u.verified_at),
             "business_name": u.business_name, "business_number": u.business_number,
+            "username": u.username, "blog_url": u.blog_url, "owner_name": u.owner_name,
             "penalty": penalty.state(db, u.id), "demo_mode": nts.demo_mode()}
 
 
@@ -282,9 +285,17 @@ def confirm_order(body: ConfirmIn, db: Session = Depends(get_db), user: User = D
 
 
 @app.get("/api/points")
-def ledger(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    rows = db.scalars(select(Ledger).where(Ledger.user_id == user.id).order_by(Ledger.id.desc()).limit(100))
+def ledger(response: Response, page: int = Query(1, ge=1), db: Session = Depends(get_db),
+           user: User = Depends(current_user)):
+    rows = paginate(db, select(Ledger).where(Ledger.user_id == user.id).order_by(Ledger.id.desc()), page, response)
     return [{"id": r.id, "amount": r.amount, "memo": r.memo, "created_at": r.created_at} for r in rows]
+
+
+def paginate(db: Session, query, page: int, response: Response):
+    """한 쪽에 PAGE_SIZE 건. 전체 건수는 X-Total-Count 헤더로 알려 준다."""
+    total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
+    response.headers["X-Total-Count"] = str(total)
+    return db.scalars(query.limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)).all()
 
 
 def penalty_out(p: Penalty) -> dict:
@@ -293,11 +304,12 @@ def penalty_out(p: Penalty) -> dict:
 
 
 @app.get("/api/penalties")
-def penalties(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    query = select(Penalty).order_by(Penalty.id.desc()).limit(200)
+def penalties(response: Response, page: int = Query(1, ge=1), db: Session = Depends(get_db),
+              user: User = Depends(current_user)):
+    query = select(Penalty).order_by(Penalty.id.desc())
     if user.role != "admin":
         query = query.where(Penalty.user_id == user.id)
-    return [penalty_out(p) for p in db.scalars(query)]
+    return [penalty_out(p) for p in paginate(db, query, page, response)]
 
 
 @app.get("/api/thumbnails/{key}")
@@ -366,9 +378,13 @@ def draft(body: DraftIn, user: User = Depends(advertiser)):
 
 
 @app.get("/api/my/campaigns")
-def my_campaigns(db: Session = Depends(get_db), user: User = Depends(advertiser)):
-    rows = db.scalars(select(Campaign).where(Campaign.advertiser_id == user.id).order_by(Campaign.id.desc())).all()
-    counts = dict(db.execute(select(Application.campaign_id, func.count()).group_by(Application.campaign_id)).all())
+def my_campaigns(response: Response, page: int = Query(1, ge=1), db: Session = Depends(get_db),
+                 user: User = Depends(advertiser)):
+    query = select(Campaign).where(Campaign.advertiser_id == user.id).order_by(Campaign.id.desc())
+    rows = paginate(db, query, page, response)
+    counts = dict(db.execute(select(Application.campaign_id, func.count())
+                             .where(Application.campaign_id.in_([c.id for c in rows]))
+                             .group_by(Application.campaign_id)).all())
     return [campaign_out(c) | {"applicants": counts.get(c.id, 0), "held": c.held} for c in rows]
 
 
@@ -396,9 +412,10 @@ def apply(campaign_id: int, body: ApplyIn, db: Session = Depends(get_db), user: 
 
 
 @app.get("/api/my/applications")
-def my_applications(db: Session = Depends(get_db), user: User = Depends(blogger)):
-    rows = db.scalars(select(Application).where(Application.blogger_id == user.id).order_by(Application.id.desc()))
-    return [application_out(a, shipping=True) for a in rows]
+def my_applications(response: Response, page: int = Query(1, ge=1), db: Session = Depends(get_db),
+                    user: User = Depends(blogger)):
+    query = select(Application).where(Application.blogger_id == user.id).order_by(Application.id.desc())
+    return [application_out(a, shipping=True) for a in paginate(db, query, page, response)]
 
 
 @app.post("/api/applications/{application_id}/cancel")

@@ -10,6 +10,7 @@ import Browse from './pages/Browse'
 import Guide from './pages/Guide'
 import Login from './pages/Login'
 import { PayFail, PaySuccess } from './pages/PayResult'
+import MyPage from './pages/MyPage'
 import NewCampaign from './pages/NewCampaign'
 import Points from './pages/Points'
 import './styles.css'
@@ -51,7 +52,7 @@ function App() {
           {me ? (
             <div className="account">
               {me.role !== 'admin' && <Link to="/points" className="points">{won(me.points)}</Link>}
-              <span>{me.name}</span>
+              <NavLink to="/mypage" className="name" title="마이페이지"><Icon name="user" />{me.name}</NavLink>
               <IconButton icon="logout" label="로그아웃" onClick={signOut} />
             </div>
           ) : <Link to="/login" className="btn"><Icon name="user" />로그인</Link>}
@@ -62,6 +63,7 @@ function App() {
           <Route path="/" element={<Browse me={me} refresh={refresh} />} />
           <Route path="/guide" element={<Guide role={me?.role} />} />
           <Route path="/login" element={<Login signIn={signIn} />} />
+          {me && <Route path="/mypage" element={<MyPage me={me} />} />}
           {me?.role === 'blogger' && <Route path="/my" element={<Blogger refresh={refresh} />} />}
           {me?.role === 'advertiser' && <>
             <Route path="/points/success" element={<PaySuccess refresh={refresh} />} />

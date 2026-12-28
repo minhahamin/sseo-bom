@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { api, KINDS, type Application, type Campaign } from '../api'
-import { Empty, IconButton, Modal, day, useAction, useData, when, won } from '../ui'
+import { Empty, IconButton, Modal, day, useAction, useData, usePaged, when, won } from '../ui'
 import { Review } from './Advertiser'
 import type { PenaltyRow } from './Points'
 
 export default function Admin() {
   const [pending, reload] = useData<{ campaigns: Campaign[]; disputes: Application[]; revokes: Application[] }>('/admin/pending')
-  const [penalties, reloadPenalties] = useData<PenaltyRow[]>('/penalties')
+  const { items: penalties, reload: reloadPenalties, pager } = usePaged<PenaltyRow>('/penalties')
   const [review, setReview] = useState<Application | null>(null)
+  const [detail, setDetail] = useState<Campaign | null>(null)
   const { busy, run } = useAction()
   const act = async (path: string, message: string) => {
     if (await run(() => api(path, {}), message)) { reload(); reloadPenalties() }
@@ -18,19 +19,18 @@ export default function Admin() {
         <IconButton icon="refresh" label="마감 작업 지금 실행" disabled={busy} onClick={() => act('/admin/run-due', '마감 작업을 실행했습니다.')} /></div>
       <h2>승인 대기 캠페인</h2>
       {pending?.campaigns.length === 0 && <Empty>대기 중인 캠페인이 없습니다.</Empty>}
-      <div className="split">
+      <div className="approvals">
         {pending?.campaigns.map((c) => (
           <article key={c.id} className="card">
-            <img className="cover" src={c.thumbnail_url} alt={`${c.title} 썸네일`} />
-            <h3>{c.title}</h3>
-            <p className="sub">{KINDS[c.kind]} · {c.business_name} · {c.capacity}명 × {won(c.reward)}</p>
-            <p>{c.description}</p>
-            {(c.address || c.notice) && <p className="sub">{c.address} {c.notice}</p>}
-            {c.product_url && <a className="btn ghost" href={c.product_url} target="_blank" rel="noreferrer noopener">상품 페이지 열기</a>}
-            {c.slots.map((s) => <p key={s.id} className="sub">{when(s.starts_at)} · {s.capacity}명</p>)}
-            <div className="pre">{c.guide}</div>
-            {c.guide_images.map((src, i) => <img key={src} className="guide-image" src={src} alt={`안내 이미지 ${i + 1}`} />)}
+            <div className="head">
+              <img className="thumb" src={c.thumbnail_url} alt={`${c.title} 썸네일`} />
+              <div>
+                <h3>{c.title}</h3>
+                <p className="sub">{KINDS[c.kind]} · {c.business_name} · {c.capacity}명 × {won(c.reward)}</p>
+              </div>
+            </div>
             <div className="actions">
+              <button type="button" className="btn ghost" onClick={() => setDetail(c)}>상세 내용</button>
               <button type="button" className="btn danger" disabled={busy} onClick={() => act(`/admin/campaigns/${c.id}/reject`, '반려하고 환급했습니다.')}>반려</button>
               <button type="button" className="btn" disabled={busy} onClick={() => act(`/admin/campaigns/${c.id}/approve`, '승인했습니다.')}>승인</button>
             </div>
@@ -72,7 +72,20 @@ export default function Admin() {
                 onClick={() => confirm(`${p.user} 님의 패널티를 취소할까요?`) && act(`/admin/penalties/${p.id}/cancel`, '패널티를 취소했습니다.')} />}
           </div>
         ))}
+        {pager}
       </section>
+      {detail && (
+        <Modal title={detail.title} onClose={() => setDetail(null)}>
+          <img className="cover" src={detail.thumbnail_url} alt="" />
+          <p className="sub">{KINDS[detail.kind]} · {detail.business_name} · {detail.capacity}명 × {won(detail.reward)}</p>
+          <p>{detail.description}</p>
+          {(detail.address || detail.notice) && <p className="sub lines">{[detail.address, detail.notice].filter(Boolean).join('\n')}</p>}
+          {detail.product_url && <a className="btn ghost" href={detail.product_url} target="_blank" rel="noreferrer noopener">상품 페이지 열기</a>}
+          {detail.slots.map((s) => <p key={s.id} className="sub">{when(s.starts_at)} · {s.capacity}명</p>)}
+          <div className="pre">{detail.guide}</div>
+          {detail.guide_images.map((src, i) => <img key={src} className="guide-image" src={src} alt={`안내 이미지 ${i + 1}`} />)}
+        </Modal>
+      )}
       {review && <Modal title="리뷰 판정" onClose={() => setReview(null)}><Review a={review} onDone={() => { setReview(null); reload() }} /></Modal>}
     </>
   )
